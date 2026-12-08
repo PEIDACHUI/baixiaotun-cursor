@@ -26,7 +26,7 @@ $files.Add('src/BaixiaotunCursor/BaixiaotunCursor.csproj')
 Get-ChildItem (Join-Path $Root 'src\BaixiaotunCursor\assets\cursors\blue') -File -Filter *.ani |
   ForEach-Object { $files.Add("src/BaixiaotunCursor/assets/cursors/blue/$($_.Name)") }
 foreach ($tool in 'CursorGen','CursorPreview','PosterGen') {
-  Get-ChildItem (Join-Path $Root "tools\$tool") -File -Include *.cs,*.csproj |
+  Get-ChildItem (Join-Path $Root "tools\$tool") -Recurse -File | Where-Object { $_.Extension -in '.cs','.csproj' -and $_.FullName -notmatch '\\(bin|obj)\\' } |
     ForEach-Object { $files.Add("tools/$tool/$($_.Name)") }
 }
 foreach ($p in 'make_posters.ps1','push_github_21.ps1','release_github_21.ps1') {
