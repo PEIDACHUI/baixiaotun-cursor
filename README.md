@@ -1,3 +1,90 @@
-# 白小豚指针
+# 白小豚指针 2.0 · Windows 动态鼠标指针（双形象）
 
-初始化中…
+白小豚（仓鼠 IP）的 Windows 鼠标指针安装器：15 种指针状态全部是 12 帧循环动画，内置 **2 套形象**，装之前可以在界面里切换试看，再一键装进系统。
+
+![界面预览](docs/preview.png)
+
+## 功能
+
+- **双形象切换**：右上角胶囊按钮在「黑橙 TJB」「蓝色冲锋衣」之间切换，15 个卡片实时换动作
+- **实时预览**：15 个状态卡片各自循环播放，装之前就能看清每个指针长什么样
+- **一键安装**：写入 `HKCU\Control Panel\Cursors`，调用 `SystemParametersInfo(SPI_SETCURSORS)` 立即生效，不用注销、不用重启
+- **一键还原**：安装前自动备份原方案，随时退回；没有备份时也能回到 Windows 默认指针
+- **卸载清理**：先还原指针，再删掉释放出来的素材文件
+- **免安装**：单个 exe，不需要管理员权限，不写系统目录
+
+## 15 种状态
+
+| 中文名 | 系统角色 | 中文名 | 系统角色 |
+| --- | --- | --- | --- |
+| 普通选择 | Arrow | 垂直调整 | SizeNS |
+| 帮助选择 | Help | 水平调整 | SizeWE |
+| 后台处理中 | AppStarting | 左上/右下调整 | SizeNWSE |
+| 忙碌 | Wait | 右上/左下调整 | SizeNESW |
+| 精确选择 | Crosshair | 四向移动 | SizeAll |
+| 文本选择 | IBeam | 备用选择 | UpArrow |
+| 手写 | NWPen | 链接选择 | Hand |
+| 不可用 | No | | |
+
+## 构建
+
+需要 .NET 8 SDK（Windows）。
+
+```powershell
+dotnet publish src/BaixiaotunCursor -c Release -r win-x64 --self-contained true `
+  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+  -p:EnableCompressionInSingleFile=true -p:DebugType=none -o dist
+```
+
+产物：`dist/白小豚指针.exe`（约 64.7 MB，自包含运行时，任何 Win10/11 64 位机器双击即用）。
+
+## 目录结构
+
+```
+src/BaixiaotunCursor/
+  CursorPack.cs      形象清单 + 15 种指针定义 + ANI(RIFF/ACON) 解析 + 帧位图提取
+  Installer.cs       素材释放（双形象）、注册表写入、备份/还原、SPI_SETCURSORS
+  Ui.cs              主题配色、圆角按钮、形象胶囊、指针预览卡片
+  MainForm.cs        主界面、形象切换与交互
+  Program.cs         入口，支持 --install [tjb|blue] / --restore / --uninstall / --skins
+  assets/cursors/tjb/   15 个 .ani（黑橙 TJB）
+  assets/cursors/blue/  15 个 .ani（蓝色冲锋衣）
+  assets/app.ico     由新形象头像生成的多尺寸图标（16~256，7 档）
+
+tools/
+  CursorGen/         素材生成器（net8.0-windows），从角色姿态图合成整套 .ani
+  make_icon.ps1      从角色图生成多尺寸 .ico
+  shot.ps1           界面截图（SetWindowPos 挪回主屏后 CopyFromScreen）
+  click_shot.ps1     模拟点击 + 截图，用于验证切换与安装
+```
+
+## 实现要点
+
+**动作对着原版语义编排**：原版是「符号固定在热点、仓鼠做动作」，我们照这个结构来——15 个状态符号完全静止，动作全部由形象完成，每个状态有自己的姿态序列 + 浮沉/缩放/旋转/位移参数（见 `CursorGen/Program.cs` 的 `MotionFor` 与 `PoseFor`）：
+
+| 状态 | 形象动作 | 状态 | 形象动作 |
+| --- | --- | --- | --- |
+| 普通选择 | 轻柔浮沉 + 眨眼 | 不可用 | 左右摇头 |
+| 帮助选择 | 歪头（±6.5°） | 垂直调整 | 纵向拉伸 9% |
+| 后台处理中 | 快速小幅抖动 | 水平调整 | 横向拉伸 9% |
+| 忙碌 | 快速上下蹿 + 挤压回弹 | 左上/右下 | 沿对角线斜靠 -6.5° |
+| 精确选择 | 缓慢放大凑近 | 右上/左下 | 沿对角线斜靠 +6.5° |
+| 文本选择 | 低头敲键盘 + 左右点头 | 四向移动 | 绕小圈张望 |
+| 手写 | 握笔来回划 + 点头 | 备用选择 | 向上蹦 |
+| — | — | 链接选择 | 挥手（±9°） |
+
+节奏：12 帧一循环，默认每帧 5 jiffies（≈83ms）；忙碌 3、后台处理中 4，比其他状态更快。
+
+**两套形象的动作差异**：`SkinDef` 上有一个 `Motion` 倍率——黑橙 TJB 是 1.0，蓝色冲锋衣是 1.45。倍率会同时放大浮沉/缩放/旋转/位移，并且额外叠一层二倍频的小抖动（`offY/rot/offX` 各加一条反相位正弦），姿态序列里也把待机的帧换成眨眼/笑，所以同一套编排下蓝色这套明显更活泼。旋转统一限幅 ±4.2° 并把角色右边留 5px 内边距，保证 64×64 画布内不被裁切。
+
+**ANI 生成**：`anih` 块必须是 36 字节 9 个 DWORD（`cbSize` 打头），漏掉 `cbSize` 会让后面的 `LIST/fram` 错位、`LoadImage` 直接失败——这是本轮踩过的坑。像素尺寸、帧率、热点在 `CursorGen/Program.cs` 顶部常量里。
+
+**ANI 解析**：`.ani` 是 RIFF 容器，`LIST/fram` 下若干个 `icon` 块，每个块都是一份完整的 `.cur` 文件。用 `LoadImage(..., IMAGE_CURSOR|LR_LOADFROMFILE)` 从 `.cur` 取光标句柄，转 `Bitmap` 后按 90ms 一帧播放，得到界面里的循环动画（`Icon(stream)` 和 `CreateIconFromResourceEx` 都读不出 64×64 帧，只有 `LoadImage` 可以）。
+
+**安装原理**：把两套 `.ani` 都释放到 `%LOCALAPPDATA%\BaixiaotunCursor\cursors\{tjb,blue}`，安装时把选中那套的路径逐个写入 `HKCU\Control Panel\Cursors` 的对应值（REG_EXPAND_SZ），默认值设为「白小豚指针」，最后 `SystemParametersInfo(SPI_SETCURSORS, 0, NULL, 0)` 让系统重新加载。换形象就是再写一遍路径，不用先卸载。
+
+**还原**：首次安装时把原有 15 个值 + 默认方案名序列化进 `backup.json`，只写一次；还原时逐项写回，缺失的项删除。没有备份则使用 `%SystemRoot%\Cursors\aero_*` 这套 Windows 默认值。
+
+## 素材说明
+
+`assets/cursors/tjb|blue/*.ani` 为白小豚 IP 的自制指针素材（角色取自 IP 姿态图，指针图形为自绘），随本仓库一同维护，转载或商用请联系作者。
