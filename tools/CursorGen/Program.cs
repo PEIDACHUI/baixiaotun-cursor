@@ -1,4 +1,5 @@
 using System.Drawing;
+using System.Linq;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Text;
@@ -172,6 +173,7 @@ internal static class Program
 
     private static int Main(string[] args)
     {
+        if (args.Length > 1 && args[0] == "--s") { S = int.Parse(args[1]); args = args.Skip(2).ToArray(); }
         if (args.Length > 0 && args[0] == "--pose") return PoseExport(args);
 
         string skinDir = args.Length > 0 ? args[0] : DefaultSkinDir;
@@ -203,7 +205,7 @@ internal static class Program
                 for (int t = 0; t < Frames; t++)
                     frames.Add(RenderFrame(state, skin, sprites, t));
 
-                var chunks = frames.Select(f => ToCursorBytes(f, state.HotX, state.HotY)).ToList();
+                var chunks = frames.Select(f => ToCursorBytes(f, state.HotX * S, state.HotY * S)).ToList();
                 var ani = BuildAni(chunks, state.Rate);
                 File.WriteAllBytes(Path.Combine(skinOut, state.Key + ".ani"), ani);
                 Console.WriteLine($"{skin.Key}/{state.Key}.ani  {ani.Length / 1024} KB  {frames.Count} 帧");
