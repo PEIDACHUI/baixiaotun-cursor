@@ -50,16 +50,36 @@ internal static class Program
     };
 
     static string BaseDir = "";
+    static string SkinKey = "blue";
     static readonly Dictionary<string, Bitmap> Src = new();
 
     static int Main(string[] args)
     {
         BaseDir = args.Length > 0 ? args[0] : @"C:\Users\钉哥\Doubao\chats\2026-12-06\new-chat-1\白小豚指针";
         string cutDir = Path.Combine(BaseDir, "posters", "_states", "cut");
-        string c64Dir = Path.Combine(BaseDir, "posters", "_states", "c64");
+        string tag = "";
+        for (int i = 1; i < args.Length - 1; i++)
+        {
+            if (args[i] == "--cut") cutDir = args[i + 1];
+            if (args[i] == "--tag") tag = args[i + 1];
+        }
+        SkinKey = tag.Length > 0 ? tag : "blue";
+        string prefix = tag.Length > 0 ? tag + "-" : "";
+        string c64Dir = Path.Combine(BaseDir, "posters", "_states", "c64" + (tag.Length > 0 ? "_" + tag : ""));
         Directory.CreateDirectory(c64Dir);
 
         foreach (var s in States) Src[s.Key] = MakeSprite(Path.Combine(cutDir, s.Key + ".png"), s.CharH * S);
+
+        // TJB 的原画里道具占的比例更大，个别高瘦构图的角色会被压小，单独放大一点
+        if (SkinKey == "tjb")
+        {
+            var bump = new Dictionary<string, int>
+            {
+                ["SizeNS"] = 58, ["SizeAll"] = 54, ["SizeWE"] = 52,
+                ["SizeNWSE"] = 52, ["SizeNESW"] = 52, ["Crosshair"] = 52, ["IBeam"] = 50,
+            };
+            foreach (var kv in bump) Src[kv.Key] = MakeSprite(Path.Combine(cutDir, kv.Key + ".png"), kv.Value * S);
+        }
 
         foreach (var s in States)
         {
@@ -67,8 +87,8 @@ internal static class Program
             bmp.Save(Path.Combine(c64Dir, s.Key + ".png"), ImageFormat.Png);
         }
 
-        SaveCompare(Path.Combine(BaseDir, "posters", "64px-新旧对比.png"), c64Dir);
-        SaveStrip(Path.Combine(BaseDir, "posters", "64px-动作预览条纹.png"));
+        SaveCompare(Path.Combine(BaseDir, "posters", prefix + "64px-新旧对比.png"), c64Dir);
+        SaveStrip(Path.Combine(BaseDir, "posters", prefix + "64px-动作预览条纹.png"));
 
         if (args.Length >= 3 && args[1] == "--ani") ExportAni(args[2]);
         Console.WriteLine("done");
@@ -317,7 +337,10 @@ internal static class Program
         g.DrawImage(img, drawX, drawY, drawW, drawH);
         g.Restore(st);
 
-        if (cfg.UseGlyph) DrawGlyph(g, key, phase);
+        bool drawGlyph = cfg.UseGlyph;
+        // TJB 原画里准星、上箭头已经画得很大，再叠矢量符号会重复
+        if (SkinKey == "tjb" && (key == "Crosshair" || key == "UpArrow")) drawGlyph = false;
+        if (drawGlyph) DrawGlyph(g, key, phase);
         return bmp;
     }
 
@@ -442,7 +465,7 @@ internal static class Program
 
     static Bitmap LoadOldFrame(string key)
     {
-        string ani = Path.Combine(BaseDir, "src", "BaixiaotunCursor", "assets", "cursors", "blue", key + ".ani");
+        string ani = Path.Combine(BaseDir, "src", "BaixiaotunCursor", "assets", "cursors", SkinKey, key + ".ani");
         if (!File.Exists(ani)) return null;
         var b = File.ReadAllBytes(ani);
         byte[] chunk = null;
