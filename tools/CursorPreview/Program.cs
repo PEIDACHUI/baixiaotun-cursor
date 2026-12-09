@@ -8,7 +8,7 @@ namespace CursorPreview;
 internal static class Program
 {
     const int Base = 64;          // 设计坐标系（所有坐标、动作参数都按 64 空间写）
-    const int S = 2;              // 输出倍率：64 → 128×128 帧，指针调大后不再糊
+    const int S = 4;              // 输出倍率：64 → 256×256 帧，4 倍超采样，缩放不再糊
     const int Size = Base * S;
     const int Frames = 12;
 
@@ -18,7 +18,7 @@ internal static class Program
     // UseGlyph：道具在 64px 下太小，改用清晰矢量符号；否则直接用原画里的道具
     static readonly (string Key, string Label, bool UseGlyph, int CharH, int HotX, int HotY)[] States =
     {
-        ("Arrow", "普通选择", false, 52, 22, 10), ("Help", "帮助选择", false, 56, 26, 14), ("AppStarting", "后台处理中", true, 44, 3, 3),
+        ("Arrow", "普通选择", false, 52, 7, 12), ("Help", "帮助选择", false, 56, 26, 14), ("AppStarting", "后台处理中", true, 44, 3, 3),
         ("Wait", "忙碌", false, 56, 16, 16), ("Crosshair", "精确选择", true, 46, 13, 15), ("IBeam", "文本选择", true, 44, 12, 17),
         ("NWPen", "手写", false, 56, 14, 40), ("No", "不可用", false, 56, 16, 16), ("SizeNS", "垂直调整", true, 42, 12, 17),
         ("SizeWE", "水平调整", false, 54, 16, 16), ("SizeNWSE", "左上/右下调整", false, 54, 16, 16), ("SizeNESW", "右上/左下调整", false, 54, 16, 16),

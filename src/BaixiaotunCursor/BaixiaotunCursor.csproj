@@ -11,8 +11,8 @@
     <ApplicationIcon>assets\app.ico</ApplicationIcon>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ApplicationDefaultFont>Microsoft YaHei UI, 9pt</ApplicationDefaultFont>
-    <Version>2.4.0</Version>
-    <FileVersion>2.4.0.0</FileVersion>
+    <Version>2.5.0</Version>
+    <FileVersion>2.5.0.0</FileVersion>
     <Product>白小豚指针</Product>
     <AssemblyTitle>白小豚指针</AssemblyTitle>
     <Company>白小豚</Company>

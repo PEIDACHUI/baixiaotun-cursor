@@ -22,6 +22,8 @@ internal static class Program
     static readonly Color GreenDeep = C("#3F7A32");
 
     static string PoseDir = "";
+    static string SkinLabel = "蓝色冲锋衣 · 小豚鼠";
+    static string SkinTag = "2.4 双形象";
     static string CharPath = "";
 
     static readonly (string File, string Label)[] States =
@@ -38,8 +40,20 @@ internal static class Program
         string root = args.Length > 0 ? args[0] : @"C:\Users\钉哥\Doubao\chats\2026-12-06\new-chat-1\白小豚指针";
         if (args.Length > 0 && args[0] == "--cut") return Cut(args);
         PoseDir = Path.Combine(root, "posters", "_states", "cut");
-        CharPath = @"C:\Users\钉哥\Desktop\白小豚桌宠1.0版\白小豚桌宠1.0版-Windows\app\skins\tjb\blue-happy.png";
-        string outPath = Path.Combine(root, "posters", "蓝色冲锋衣-15状态海报.png");
+        string skin = "blue";
+        for (int i = 1; i < args.Length - 1; i++) if (args[i] == "--skin") skin = args[i + 1];
+        if (skin == "tjb")
+        {
+            PoseDir = Path.Combine(root, "posters", "_states", "tbj".Replace("tbj", "tjb_cut"));
+            CharPath = @"C:\Users\钉哥\Desktop\白小豚桌宠1.0版\白小豚桌宠1.0版-Windows\app\skins\tjb\tjb-happy.png";
+            SkinLabel = "黑橙 TJB · 电竞小豚";
+            SkinTag = "2.4 双形象";
+        }
+        else
+        {
+            CharPath = @"C:\Users\钉哥\Desktop\白小豚桌宠1.0版\白小豚桌宠1.0版-Windows\app\skins\tjb\blue-happy.png";
+        }
+        string outPath = Path.Combine(root, "posters", skin == "tjb" ? "黑橙TJB-15状态海报.png" : "蓝色冲锋衣-15状态海报.png");
 
         using var bmp = new Bitmap(W, H, PixelFormat.Format32bppArgb);
         using var g = Graphics.FromImage(bmp);
@@ -350,7 +364,7 @@ internal static class Program
         DrawSticker(g, pose, new Rectangle(868, 74, 124, 124), 5);
 
         using var fl = new Font("Microsoft YaHei UI", 20f, FontStyle.Bold, GraphicsUnit.Pixel);
-        string tag = "2.0 双形象";
+        string tag = SkinTag;
         float tagW = TextWidth(g, tag, fl);
         var tagRect = new RectangleF(badge.X + (badge.Width - tagW - 34) / 2, badge.Y + 142, tagW + 34, 40);
         using (var tp = RoundRect(tagRect, 20))
@@ -436,7 +450,7 @@ internal static class Program
         using var fItem = new Font("Microsoft YaHei UI", 26f, FontStyle.Regular, GraphicsUnit.Pixel);
         using var inkB = new SolidBrush(Ink);
 
-        g.DrawString("蓝色冲锋衣 · 小豚鼠", fBig, inkB, 330, 1156);
+        g.DrawString(SkinLabel, fBig, inkB, 330, 1156);
 
         string[] items =
         {
