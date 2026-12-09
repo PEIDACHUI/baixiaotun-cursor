@@ -7,7 +7,9 @@ namespace CursorPreview;
 
 internal static class Program
 {
-    const int Size = 64;
+    const int Base = 64;          // 设计坐标系（所有坐标、动作参数都按 64 空间写）
+    const int S = 2;              // 输出倍率：64 → 128×128 帧，指针调大后不再糊
+    const int Size = Base * S;
     const int Frames = 12;
 
     static readonly Color Ink = Color.FromArgb(58, 42, 30);
@@ -57,7 +59,7 @@ internal static class Program
         string c64Dir = Path.Combine(BaseDir, "posters", "_states", "c64");
         Directory.CreateDirectory(c64Dir);
 
-        foreach (var s in States) Src[s.Key] = MakeSprite(Path.Combine(cutDir, s.Key + ".png"), s.CharH);
+        foreach (var s in States) Src[s.Key] = MakeSprite(Path.Combine(cutDir, s.Key + ".png"), s.CharH * S);
 
         foreach (var s in States)
         {
@@ -85,7 +87,7 @@ internal static class Program
             for (int t = 0; t < Frames; t++)
             {
                 using var bmp = Render(s.Key, t);
-                chunks.Add(ToCursorBytes(bmp, s.HotX, s.HotY));
+                chunks.Add(ToCursorBytes(bmp, s.HotX * S, s.HotY * S));
             }
             var ani = BuildAni(chunks, rate);
             File.WriteAllBytes(Path.Combine(outDir, s.Key + ".ani"), ani);
@@ -197,7 +199,7 @@ internal static class Program
     {
         using var src = new Bitmap(path);
         double k = targetH / (double)src.Height;
-        if (src.Width * k > 58) k = 58.0 / src.Width;
+        if (src.Width * k > 58.0 * S) k = 58.0 * S / src.Width;
         int w = Math.Max(1, (int)Math.Round(src.Width * k));
         int h = Math.Max(1, (int)Math.Round(src.Height * k));
 
@@ -210,22 +212,57 @@ internal static class Program
             g.DrawImage(src, new Rectangle(0, 0, w, h));
         }
 
-        var inkSil = Silhouette(art, Ink);
-        var whiteSil = Silhouette(art, Color.White);
+        // 描边厚度跟着倍率走：64 空间是 1px，128 输出就是 2px，视觉粗细不变
+        var whiteSil = Dilate(Silhouette(art, Color.White), S);
 
         var outb = new Bitmap(w, h, PixelFormat.Format32bppArgb);
         using (var g = Graphics.FromImage(outb))
         {
-            for (int oy = -1; oy <= 1; oy++)
-                for (int ox = -1; ox <= 1; ox++)
-                    if (ox != 0 || oy != 0) g.DrawImage(inkSil, ox, oy);
-            for (int oy = -1; oy <= 1; oy++)
-                for (int ox = -1; ox <= 1; ox++)
-                    if (ox != 0 || oy != 0) g.DrawImage(whiteSil, ox, oy);
+            g.DrawImage(whiteSil, 0, 0);
             g.DrawImage(art, 0, 0);
         }
-        art.Dispose(); inkSil.Dispose(); whiteSil.Dispose();
+        art.Dispose(); whiteSil.Dispose();
         return outb;
+    }
+
+    // 以 8 邻域迭代膨胀，迭代 r 次 = 膨胀半径 r 像素；新长出来的像素填 color
+    static Bitmap Dilate(Bitmap src, int r)
+    {
+        var color = src.GetPixel(0, 0);
+        // 取一个真正有像素的颜色：扫描到第一个不透明的点
+        for (int y = 0; y < src.Height && color.A == 0; y++)
+            for (int x = 0; x < src.Width; x++)
+                if (src.GetPixel(x, y).A > 0) { color = src.GetPixel(x, y); break; }
+
+        var cur = new Bitmap(src);
+        for (int pass = 0; pass < r; pass++)
+        {
+            var next = new Bitmap(cur.Width, cur.Height, PixelFormat.Format32bppArgb);
+            int w = cur.Width, h = cur.Height;
+            var sd = cur.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+            var dd = next.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
+            var sbuf = new byte[sd.Stride * h];
+            var dbuf = new byte[dd.Stride * h];
+            System.Runtime.InteropServices.Marshal.Copy(sd.Scan0, sbuf, 0, sbuf.Length);
+
+            bool On(int x, int y) => x >= 0 && y >= 0 && x < w && y < h && sbuf[y * sd.Stride + x * 4 + 3] > 0;
+
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    bool hit = On(x, y) || On(x - 1, y) || On(x + 1, y) || On(x, y - 1) || On(x, y + 1)
+                               || On(x - 1, y - 1) || On(x + 1, y - 1) || On(x - 1, y + 1) || On(x + 1, y + 1);
+                    if (!hit) continue;
+                    int o = y * dd.Stride + x * 4;
+                    dbuf[o] = color.B; dbuf[o + 1] = color.G; dbuf[o + 2] = color.R; dbuf[o + 3] = 255;
+                }
+
+            System.Runtime.InteropServices.Marshal.Copy(dbuf, 0, dd.Scan0, dbuf.Length);
+            cur.UnlockBits(sd); next.UnlockBits(dd);
+            cur.Dispose();
+            cur = next;
+        }
+        return cur;
     }
 
     static Bitmap Silhouette(Bitmap src, Color color)
@@ -263,17 +300,21 @@ internal static class Program
         double offY = m.Bob * Math.Sin(tau * m.BobHz * phase)
                     + m.ShiftY * Math.Sin(tau * m.ShiftHz * phase + m.ShiftYPhase);
 
+        // 全部按 64 空间计算，绘制前整体乘 S —— 矢量符号和描边自动变成 2 倍像素，不再放大模糊
         float pivotX = (cfg.UseGlyph ? 45f : 34f) + (float)offX;
         float pivotY = 62f + (float)offY;
-        float drawX = pivotX - img.Width / 2f;
-        float drawY = pivotY - img.Height;
+        float drawW = img.Width / (float)S;
+        float drawH = img.Height / (float)S;
+        float drawX = pivotX - drawW / 2f;
+        float drawY = pivotY - drawH;
 
         var st = g.Save();
+        g.ScaleTransform(S, S);
         g.TranslateTransform(pivotX, pivotY);
         g.RotateTransform((float)Math.Clamp(rot, -4.2, 4.2));
         g.ScaleTransform((float)sx, (float)sy);
         g.TranslateTransform(-pivotX, -pivotY);
-        g.DrawImage(img, drawX, drawY, img.Width, img.Height);
+        g.DrawImage(img, drawX, drawY, drawW, drawH);
         g.Restore(st);
 
         if (cfg.UseGlyph) DrawGlyph(g, key, phase);
@@ -438,23 +479,23 @@ internal static class Program
 
     static void SaveCompare(string path, string c64Dir)
     {
-        int scale = 4, cell = Size * scale;
+        int cell = Size * 3;                 // 放大到 3 倍看细节，模拟把指针调大后的观感
         int rowH = cell + 24, colW = cell + 30;
-        int w = 130 + colW * 2 + 90, h = rowH * States.Length + 46;
+        int w = 130 + colW * 2 + 150, h = rowH * States.Length + 46;
 
         using var sheet = new Bitmap(w, h, PixelFormat.Format32bppArgb);
         using var g = Graphics.FromImage(sheet);
         g.Clear(Color.FromArgb(255, 248, 238));
-        g.InterpolationMode = InterpolationMode.NearestNeighbor;
-        g.PixelOffsetMode = PixelOffsetMode.Half;
+        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
 
         using var f = new Font("Microsoft YaHei UI", 15f, FontStyle.Bold, GraphicsUnit.Pixel);
         using var fs = new Font("Microsoft YaHei UI", 13f, FontStyle.Regular, GraphicsUnit.Pixel);
         using var ink = new SolidBrush(Ink);
 
-        g.DrawString("旧版", f, ink, 130, 8);
-        g.DrawString("新版 4×", f, ink, 130 + colW, 8);
-        g.DrawString("新版 1×", f, ink, 130 + colW * 2, 8);
+        g.DrawString("旧版 64px 放大", f, ink, 130, 8);
+        g.DrawString("新版 128px 放大", f, ink, 130 + colW, 8);
+        g.DrawString("新版 128px 实像素", f, ink, 130 + colW * 2, 8);
 
         for (int i = 0; i < States.Length; i++)
         {
@@ -468,7 +509,7 @@ internal static class Program
             using (var nw = new Bitmap(Path.Combine(c64Dir, s.Key + ".png")))
             {
                 g.DrawImage(nw, 130 + colW + 16, y + 4, cell, cell);
-                g.DrawImage(nw, 130 + colW * 2 + 12, y + cell / 2 - 30, Size, Size);
+                g.DrawImage(nw, 130 + colW * 2 + 12, y + cell / 2 - Size / 2, Size, Size);
             }
         }
 
@@ -479,7 +520,7 @@ internal static class Program
     static void SaveStrip(string path)
     {
         var picks = new[] { "Arrow", "Wait", "Hand", "No" };
-        int scale = 4, cell = Size * scale;
+        int scale = 2, cell = Size * scale;
         using var sheet = new Bitmap(cell * Frames + 120, (cell + 20) * picks.Length + 20, PixelFormat.Format32bppArgb);
         using var g = Graphics.FromImage(sheet);
         g.Clear(Color.FromArgb(255, 248, 238));
